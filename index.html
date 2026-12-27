@@ -52,7 +52,7 @@
         <div class="brand-badge">
           <span class="brand-dot"></span>
           <h1>RentUni</h1>
-          <span class="version-pill">v4</span>
+          <span class="version-pill">v5.1</span>
           <span id="syncStatusPill" class="sync-pill">Conectando...</span>
         </div>
         <div class="header-actions">
@@ -238,7 +238,7 @@
           <div class="info-list mt-10">
             <div class="info-row">
               <span>Versión de App</span>
-              <strong>RentUni v4.0 (Nube + Offline)</strong>
+              <strong>RentUni v5.1 (Nube + Offline)</strong>
             </div>
             <div class="info-row">
               <span>Base de datos</span>
@@ -284,6 +284,33 @@
       <button id="btnCloseSheet" class="sheet-close-btn" aria-label="Cerrar">✕</button>
     </div>
     <div id="sheetBody" class="sheet-body"></div>
+  </div>
+
+  
+  <!-- ==================== MODAL AVISO AJUSTE PREDIAL (8 MESES) ==================== -->
+  <div id="predialNoticeOverlay" class="auth-overlay hidden" style="z-index: 250;">
+    <div class="auth-card glass-card" style="max-width: 400px;">
+      <div class="auth-brand" style="margin-bottom: 12px;">
+        <div style="font-size: 2rem; margin-bottom: 6px;">📅</div>
+        <h2 style="font-size: 1.2rem;">Aviso de ajuste temporal</h2>
+        <p class="card-desc" style="color: #7dd3fc; font-weight: 600;">Inicia en enero de 2027 · 8 meses</p>
+      </div>
+      <div style="font-size: 0.85rem; line-height: 1.48; color: #e2e8f0; margin-bottom: 16px;">
+        <p style="margin-bottom: 10px;">
+          A partir de <strong>enero de 2027</strong> y durante <strong>8 meses</strong> (hasta agosto de 2027), la distribución de las rentas tendrá un ajuste temporal para cubrir y equilibrar las aportaciones del <strong>pago de predial</strong>.
+        </p>
+        <div class="glass-card" style="padding: 10px 12px; margin-bottom: 10px; background: rgba(0,0,0,0.28);">
+          <div class="info-row" style="padding: 4px 0;"><span>Mamá</span><strong>36.54% (−$875.00/mes)</strong></div>
+          <div class="info-row" style="padding: 4px 0;"><span>Carlos</span><strong>29.64% (+$2,437.50/mes)</strong></div>
+          <div class="info-row" style="padding: 4px 0;"><span>Hermano</span><strong>16.79% (−$812.50/mes)</strong></div>
+          <div class="info-row" style="padding: 4px 0;"><span>Hermana</span><strong>17.03% (−$750.00/mes)</strong></div>
+        </div>
+        <p style="font-size: 0.78rem; color: #94a3b8;">
+          En <strong>septiembre de 2027</strong>, la app regresará automáticamente al reparto normal (<strong>40% / 20% / 20% / 20%</strong>).
+        </p>
+      </div>
+      <button type="button" id="btnClosePredialNotice" class="glass-btn-primary">Entendido</button>
+    </div>
   </div>
 
   <div id="glassToast" class="glass-toast" role="status"></div>

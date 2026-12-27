@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentuni-v4-cache-01';
+const CACHE_NAME = 'rentuni-v5-cache-03';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

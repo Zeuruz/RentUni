@@ -7,6 +7,110 @@ const MESES_ES = [
 
 const SESSION_KEY = 'rentuni_active_user_id';
 
+// ==================== RENTUNI v5: REGLA AJUSTE PREDIAL (ENE–AGO 2027) ====================
+const PREDIAL_START = '2027-01';
+const PREDIAL_END = '2027-08';
+const PREDIAL_NOTICE_KEY = 'rentuni_predial_notice_seen_v5_1';
+
+// Saldos iniciales a recuperar (Total: $19,500.00)
+// Orden: 1 Mamá ($7,000 fija 8 meses), 3 Hermano ($6,500), 4 Hermana ($6,000)
+const PREDIAL_SALDO_INICIAL_BY_ORDEN = {
+  1: 7000.00,
+  3: 6500.00,
+  4: 6000.00
+};
+
+// Cuota mensual base (8 meses)
+const PREDIAL_CUOTA_BASE_BY_ORDEN = {
+  1: 875.00,
+  3: 812.50,
+  4: 750.00
+};
+
+const PREDIAL_PCT_DISPLAY_BY_ORDEN = {
+  1: 36.54,
+  2: 29.64,
+  3: 16.79,
+  4: 17.03
+};
+
+function getAbonosDirectosPredial(orden) {
+  const list = window.rentUniData.predial_abonos || [];
+  return list
+    .filter((a) => Number(a.beneficiarioOrden) === Number(orden))
+    .reduce((acc, a) => acc + (Number(a.monto) || 0), 0);
+}
+
+function getMesesPredialTranscurridos(periodo) {
+  if (periodo < PREDIAL_START) return 0;
+  const [y, m] = periodo.split('-').map(Number);
+  const idx = (y - 2027) * 12 + (m - 1);
+  return Math.max(0, Math.min(8, idx));
+}
+
+function getPredialAjusteMes(orden, periodo) {
+  if (!isPredialPeriodo(periodo)) return 0;
+
+  if (orden === 2) {
+    // Carlos recibe exactamente la suma de lo que sí se descuenta este mes a Mamá, Hermano y Hermana
+    const d1 = -getPredialAjusteMes(1, periodo);
+    const d3 = -getPredialAjusteMes(3, periodo);
+    const d4 = -getPredialAjusteMes(4, periodo);
+    return Math.round((d1 + d3 + d4) * 100) / 100;
+  }
+
+  const saldoInicial = PREDIAL_SALDO_INICIAL_BY_ORDEN[orden] || 0;
+  const cuota = PREDIAL_CUOTA_BASE_BY_ORDEN[orden] || 0;
+  if (!saldoInicial || !cuota) return 0;
+
+  // Mamá (orden 1) se mantiene fija los 8 meses
+  if (orden === 1) return -cuota;
+
+  // Hermano (3) y Hermana (4): restan abonos directos + meses previos descontados
+  const abonosDirectos = getAbonosDirectosPredial(orden);
+  const mesesPrev = getMesesPredialTranscurridos(periodo);
+  const descontadoPrevio = Math.min(saldoInicial - abonosDirectos, mesesPrev * cuota);
+  const saldoRestante = Math.max(0, saldoInicial - abonosDirectos - Math.max(0, descontadoPrevio));
+
+  if (saldoRestante <= 0.01) return 0;
+  return -Math.min(cuota, saldoRestante);
+}
+
+function getPredialSaldoPendienteActual(orden, periodo) {
+  const saldoInicial = PREDIAL_SALDO_INICIAL_BY_ORDEN[orden] || 0;
+  if (!saldoInicial) return 0;
+  const abonosDirectos = orden === 1 ? 0 : getAbonosDirectosPredial(orden);
+  const mesesIncl = isPredialPeriodo(periodo) ? getMesesPredialTranscurridos(periodo) + 1 : (periodo > PREDIAL_END ? 8 : 0);
+  const cuota = PREDIAL_CUOTA_BASE_BY_ORDEN[orden] || 0;
+  const restante = Math.max(0, saldoInicial - abonosDirectos - (mesesIncl * cuota));
+  return Math.round(restante * 100) / 100;
+}
+
+function isPredialPeriodo(periodo) {
+  return periodo >= PREDIAL_START && periodo <= PREDIAL_END;
+}
+
+function maybeShowPredialNotice() {
+  const todayKey = getPeriodoKey(new Date());
+  // Mostrar aviso durante estos días previos (dic 2026) o al entrar por primera vez
+  const overlay = document.getElementById('predialNoticeOverlay');
+  if (!overlay) return;
+  const seen = localStorage.getItem(PREDIAL_NOTICE_KEY);
+  if (!seen && todayKey <= PREDIAL_END) {
+    overlay.classList.remove('hidden');
+  }
+}
+
+function formatShortDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
+  } catch {
+    return '';
+  }
+}
+
+
 const state = {
   currentDate: new Date(),
   activeTab: 'view-cobros',
@@ -106,6 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (getCurrentUser()) {
       document.getElementById('authOverlay').classList.add('hidden');
       renderAll();
+      maybeShowPredialNotice();
     }
   });
 });
@@ -224,6 +329,13 @@ function bindGlobalEvents() {
   });
 
   document.getElementById('btnCloseSheet').addEventListener('click', closeSheet);
+  const btnPredialOk = document.getElementById('btnClosePredialNotice');
+  if (btnPredialOk) {
+    btnPredialOk.addEventListener('click', () => {
+      localStorage.setItem(PREDIAL_NOTICE_KEY, '1');
+      document.getElementById('predialNoticeOverlay').classList.add('hidden');
+    });
+  }
   document.getElementById('bottomSheetBackdrop').addEventListener('click', closeSheet);
   setupSheetSwipeToClose();
 }
@@ -405,6 +517,7 @@ function renderCobrosView(periodo, locales, pagos) {
           <div class="item-right">
             <div class="item-price">${displayPrice}</div>
             ${badgeHTML}
+            ${listaPagos.length ? `<div class="pay-date-mini">${listaPagos.map((lp) => formatShortDate(lp.fechaPago)).filter(Boolean).join(', ')}</div>` : ''}
           </div>
         </div>
       `;
@@ -880,62 +993,123 @@ function openNuevoGastoEventualSheet() {
   });
 }
 
-// ==================== VISTA 3: REPARTO ====================
+// ==================== VISTA 3: REPARTO (ABONOS PARCIALES + BARRA 0-100% + AJUSTE PREDIAL) ====================
 function renderRepartoView(periodo, pagos, servicios, gastosReg, beneficiarios, entregas) {
   const brutoRentas = pagos.reduce((acc, p) => acc + (Number(p.montoPagado) || 0), 0);
   const totalServicios = calcularTotalServiciosMes(periodo, servicios, gastosReg);
   const netoRepartir = brutoRentas - totalServicios;
+  const predialActivo = isPredialPeriodo(periodo);
 
   document.getElementById('repBrutoTotal').textContent = `+${formatMoney(brutoRentas)}`;
   document.getElementById('repGastosTotal').textContent = `-${formatMoney(totalServicios)}`;
   document.getElementById('repNetoTotal').textContent = formatMoney(netoRepartir);
 
-  const entregasMap = new Map(entregas.map((e) => [e.beneficiarioId, e]));
   const container = document.getElementById('beneficiariosListContainer');
 
-  container.innerHTML = beneficiarios
+  const bannerHTML = predialActivo
+    ? `<div class="predial-pill-banner"><span>⚖️ <strong>Ajuste por pago de predial activo</strong> (${formatPeriodoHumano(periodo)} · Ene–Ago 2027)</span></div>`
+    : (periodo < PREDIAL_START
+        ? `<div class="predial-pill-banner"><span>📅 Ajuste por pago de predial inicia en <strong>enero de 2027</strong> (8 meses)</span></div>`
+        : '');
+
+  const cardsHTML = beneficiarios
     .map((ben) => {
-      const pct = Number(ben.porcentaje) || 0;
-      const rentaParte = (brutoRentas * pct) / 100;
-      const gastoParte = (totalServicios * pct) / 100;
-      const netoParte = rentaParte - gastoParte;
-      const isEntregado = Boolean(entregasMap.get(ben.id)?.entregado);
+      const pctNormal = Number(ben.porcentaje) || 0;
+      const pctDisplay = predialActivo ? (PREDIAL_PCT_DISPLAY_BY_ORDEN[ben.orden] ?? pctNormal) : pctNormal;
+      const ajustePredial = predialActivo ? getPredialAjusteMes(ben.orden, periodo) : 0;
+
+      const rentaParte = (brutoRentas * pctNormal) / 100;
+      const gastoParte = (totalServicios * pctNormal) / 100;
+      const netoParte = rentaParte - gastoParte + ajustePredial;
+
+      // Soportar tanto registros nuevos (múltiples abonos) como antiguos (entregado: true)
+      const entregasBen = entregas.filter((e) => e.beneficiarioId === ben.id);
+      const totalAbonado = entregasBen.reduce((acc, e) => {
+        if (typeof e.montoAbonado === 'number') return acc + e.montoAbonado;
+        if (e.entregado) return acc + (Number(e.montoNeto) || netoParte);
+        return acc;
+      }, 0);
+
+      const faltante = Math.max(0, netoParte - totalAbonado);
+      const pctProgreso = netoParte > 0 ? Math.min(100, Math.round((totalAbonado / netoParte) * 100)) : (totalAbonado > 0 ? 100 : 0);
+      const isLiquidado = pctProgreso >= 100 && netoParte > 0;
+
       const c0 = (ben.cuentasBancarias || [])[0];
       const resumen = c0 && c0.numeroCuenta ? `${c0.banco} · ••••${c0.numeroCuenta.slice(-4)}` : 'Sin cuenta capturada';
 
       return `
-        <div class="item-glass-card beneficiario-card ${isEntregado ? 'is-paid' : ''}" data-ben-id="${ben.id}">
+        <div class="item-glass-card beneficiario-card ${isLiquidado ? 'is-paid' : ''}" data-ben-id="${ben.id}">
           <div class="ben-top-row">
             <div class="item-left">
-              <div class="status-orb">${isEntregado ? '✓' : `${pct}%`}</div>
+              <div class="status-orb">${isLiquidado ? '✓' : `${pctDisplay}%`}</div>
               <div class="item-info"><div class="item-title">${escapeHTML(ben.nombre)}</div><div class="item-sub">${escapeHTML(resumen)}</div></div>
             </div>
             <div class="item-right">
               <div class="item-price ${netoParte >= 0 ? 'text-emerald' : 'text-rose'}">${formatMoney(netoParte)}</div>
-              <span class="status-badge ${isEntregado ? 'badge-paid' : 'badge-pending'}">${isEntregado ? 'Transferido ✓' : 'Por transferir'}</span>
+              <span class="status-badge ${isLiquidado ? 'badge-paid' : (totalAbonado > 0 ? 'badge-partial' : 'badge-pending')}">${isLiquidado ? 'Liquidado ✓' : (totalAbonado > 0 ? `${pctProgreso}% entregado` : 'Por transferir')}</span>
+            </div>
+          </div>
+          <div class="ben-progress-wrap">
+            <div class="ben-progress-track">
+              <div class="ben-progress-fill" style="width:${pctProgreso}%"></div>
+            </div>
+            <div class="ben-progress-meta">
+              <span>Ingresado: <strong>${formatMoney(totalAbonado)}</strong> (${pctProgreso}%)</span>
+              <span>${faltante > 0.01 ? `Falta ${formatMoney(faltante)}` : 'Completado'}</span>
             </div>
           </div>
           <div class="ben-breakdown-row">
-            <span>Renta (${pct}%): <strong class="text-emerald">+${formatMoney(rentaParte)}</strong></span>
-            <span>Servicios (${pct}%): <strong class="text-amber">-${formatMoney(gastoParte)}</strong></span>
+            <span>Renta (${pctNormal}%): <strong class="text-emerald">+${formatMoney(rentaParte)}</strong></span>
+            <span>Servicios: <strong class="text-amber">-${formatMoney(gastoParte)}</strong></span>
+            ${predialActivo ? `<span>Predial: <strong class="${ajustePredial >= 0 ? 'text-emerald' : 'text-rose'}">${ajustePredial >= 0 ? '+' : ''}${formatMoney(ajustePredial)}</strong></span>` : ''}
           </div>
         </div>
       `;
     })
     .join('');
 
+  container.innerHTML = bannerHTML + cardsHTML;
+
   container.querySelectorAll('[data-ben-id]').forEach((card) => {
     card.addEventListener('click', () => {
       const id = Number(card.dataset.benId);
       const ben = beneficiarios.find((b) => b.id === id);
-      openBeneficiarioSheet(ben, entregasMap.get(id), periodo, ((brutoRentas - totalServicios) * Number(ben.porcentaje)) / 100);
+      const pctNormal = Number(ben.porcentaje) || 0;
+      const ajustePredial = predialActivo ? getPredialAjusteMes(ben.orden, periodo) : 0;
+      const netoParte = ((brutoRentas - totalServicios) * pctNormal) / 100 + ajustePredial;
+      const entregasBen = entregas.filter((e) => e.beneficiarioId === id);
+      openBeneficiarioSheet(ben, entregasBen, periodo, netoParte);
     });
   });
 }
 
-function openBeneficiarioSheet(ben, entregaExistente, periodo, netoParte) {
+function openBeneficiarioSheet(ben, entregasBen, periodo, netoParte) {
   const admin = isAdminUser();
-  const isEntregado = Boolean(entregaExistente && entregaExistente.entregado);
+  const lista = Array.isArray(entregasBen) ? entregasBen : [];
+  const totalAbonado = lista.reduce((acc, e) => {
+    if (typeof e.montoAbonado === 'number') return acc + e.montoAbonado;
+    if (e.entregado) return acc + (Number(e.montoNeto) || netoParte);
+    return acc;
+  }, 0);
+  const faltante = Math.max(0, netoParte - totalAbonado);
+  const pctProgreso = netoParte > 0 ? Math.min(100, Math.round((totalAbonado / netoParte) * 100)) : 0;
+
+  const historialHTML = lista.length
+    ? lista.map((e, idx) => {
+        const m = typeof e.montoAbonado === 'number' ? e.montoAbonado : (Number(e.montoNeto) || netoParte);
+        const fTxt = formatShortDate(e.fechaEntrega);
+        return `
+          <div class="abono-item-row">
+            <div>
+              <strong>Transferencia #${idx + 1}: ${formatMoney(m)}</strong>
+              <div class="item-sub">${fTxt || 'Registrada'}${e.registradoPor ? ` · por ${escapeHTML(e.registradoPor)}` : ''}</div>
+            </div>
+            ${admin ? `<button type="button" class="abono-del-btn" data-del-entrega-id="${e.id}">Eliminar</button>` : ''}
+          </div>
+        `;
+      }).join('')
+    : `<p class="card-desc">Aún no se han registrado transferencias este mes.</p>`;
+
   const cuentasHTML = (ben.cuentasBancarias || []).map((cta) => `
     <div class="bank-account-box">
       <div class="bank-row-top">
@@ -947,14 +1121,73 @@ function openBeneficiarioSheet(ben, entregaExistente, periodo, netoParte) {
     </div>
   `).join('');
 
+  const predialActivo = isPredialPeriodo(periodo);
+  const pctDisplay = predialActivo ? (PREDIAL_PCT_DISPLAY_BY_ORDEN[ben.orden] ?? ben.porcentaje) : ben.porcentaje;
+
   openSheet(ben.nombre, `
-    <div class="glass-card" style="margin-bottom:14px; text-align:center;">
-      <span class="micro-label">NETO A TRANSFERIR (${ben.porcentaje}%)</span>
-      <div class="hero-amount text-emerald">${formatMoney(netoParte)}</div>
+    <div class="glass-card" style="margin-bottom:14px;">
+      <div style="text-align:center;">
+        <span class="micro-label">TOTAL A RECIBIR (${pctDisplay}%${predialActivo ? ' · Con ajuste predial' : ''})</span>
+        <div class="hero-amount text-emerald">${formatMoney(netoParte)}</div>
+      </div>
+      <div class="ben-progress-wrap" style="margin-top:10px;">
+        <div class="ben-progress-track">
+          <div class="ben-progress-fill" style="width:${pctProgreso}%"></div>
+        </div>
+        <div class="ben-progress-meta">
+          <span>Ingresado: <strong>${formatMoney(totalAbonado)}</strong> (${pctProgreso}%)</span>
+          <span>Falta: <strong>${formatMoney(faltante)}</strong></span>
+        </div>
+      </div>
     </div>
     ${cuentasHTML}
-    ${admin ? '<div id="slideEntregaContainer"></div>' : '<div class="role-banner">🔒 Solo <strong>Mamá</strong> puede marcar transferencias como entregadas.</div>'}
+    ${(ben.orden === 3 || ben.orden === 4) ? `
+      <div class="predial-saldo-box" style="margin-bottom:14px;">
+        <div class="predial-saldo-row">
+          <span><strong>Saldo de predial pendiente</strong></span>
+          <strong class="text-cyan">${formatMoney(getPredialSaldoPendienteActual(ben.orden, periodo))}</strong>
+        </div>
+        ${getPredialSaldoPendienteActual(ben.orden, periodo) > 0.01 ? `
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <input type="number" step="0.01" id="inputPredialAbonoDirecto" class="glass-input" style="padding:8px 10px; font-size:0.85rem;" placeholder="Abono extra (ej. 2000)" />
+            <button type="button" id="btnSavePredialAbonoDirecto" class="glass-btn-primary" style="width:auto; padding:8px 12px; font-size:0.8rem; white-space:nowrap;">Abonar</button>
+          </div>
+        ` : `<div class="item-sub" style="margin-top:4px; color:#6ee7b7;">✓ Saldo liquidado. Regresa a su 20% normal.</div>`}
+      </div>
+    ` : ''}
+    <div class="glass-card" style="margin-bottom:14px; background:rgba(0,0,0,0.22);">
+      <span class="micro-label">HISTORIAL DE TRANSFERENCIAS DEL MES</span>
+      <div class="mt-10">${historialHTML}</div>
+    </div>
+    ${admin
+      ? (faltante > 0.01
+          ? `<div class="form-group">
+               <label class="form-label">Cantidad a ingresar / transferir ahora (MXN)</label>
+               <input type="number" step="0.01" id="inputAbonoReparto" class="glass-input" value="${faltante.toFixed(2)}" />
+             </div>
+             <div id="slideEntregaContainer"></div>`
+          : `<div class="role-banner" style="background:rgba(16,185,129,0.14); border-color:rgba(16,185,129,0.4); color:#6ee7b7;">✓ <strong>100% liquidado</strong> para este mes.</div>`)
+      : '<div class="role-banner">🔒 Solo <strong>Mamá</strong> puede registrar transferencias o abonos en Reparto.</div>'}
   `);
+
+  const btnPredialAbono = document.getElementById('btnSavePredialAbonoDirecto');
+  if (btnPredialAbono) {
+    btnPredialAbono.addEventListener('click', async () => {
+      const val = parseFloat(document.getElementById('inputPredialAbonoDirecto').value);
+      if (isNaN(val) || val <= 0) { showToast('Ingresa un monto mayor a $0'); return; }
+      if (!Array.isArray(window.rentUniData.predial_abonos)) window.rentUniData.predial_abonos = [];
+      const uName = getCurrentUser().nombre;
+      window.rentUniData.predial_abonos.push({
+        id: Date.now(),
+        beneficiarioOrden: ben.orden,
+        monto: val,
+        fecha: new Date().toISOString(),
+        registradoPor: uName
+      });
+      await guardarEnNube(`Registró abono directo de predial (${formatMoney(val)}) de ${ben.nombre}`, uName);
+      closeSheet(); renderAll(); showToast('Abono de predial registrado');
+    });
+  }
 
   document.querySelectorAll('[data-copy]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -962,25 +1195,44 @@ function openBeneficiarioSheet(ben, entregaExistente, periodo, netoParte) {
     });
   });
 
-  if (admin) {
-    mountSlideToConfirm('slideEntregaContainer', isEntregado
-      ? {
-          label: 'Desliza para desmarcar transferencia', danger: true,
-          onConfirm: async () => {
-            window.rentUniData.reparto_entregas = window.rentUniData.reparto_entregas.filter((e) => !(e.beneficiarioId === ben.id && e.periodo === periodo));
-            await guardarEnNube(`Desmarcó transferencia a ${ben.nombre}`, getCurrentUser().nombre);
-            closeSheet(); renderAll(); showToast('Desmarcada');
-          }
+  document.querySelectorAll('[data-del-entrega-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idDel = Number(btn.dataset.delEntregaId);
+      window.rentUniData.reparto_entregas = window.rentUniData.reparto_entregas.filter((e) => e.id !== idDel);
+      await guardarEnNube(`Eliminó una transferencia de ${ben.nombre}`, getCurrentUser().nombre);
+      closeSheet(); renderAll(); showToast('Transferencia eliminada');
+    });
+  });
+
+  if (admin && faltante > 0.01) {
+    const inputEl = document.getElementById('inputAbonoReparto');
+    const mount = (val) => {
+      mountSlideToConfirm('slideEntregaContainer', {
+        label: `Desliza para confirmar ${formatMoney(val)}`,
+        onConfirm: async () => {
+          const montoVal = parseFloat(inputEl.value);
+          if (isNaN(montoVal) || montoVal <= 0) { showToast('Ingresa un monto mayor a $0'); return; }
+          const uName = getCurrentUser().nombre;
+          window.rentUniData.reparto_entregas.push({
+            id: nextId(window.rentUniData.reparto_entregas),
+            beneficiarioId: ben.id,
+            periodo,
+            entregado: true,
+            montoAbonado: montoVal,
+            montoNeto: netoParte,
+            fechaEntrega: new Date().toISOString(),
+            registradoPor: uName
+          });
+          await guardarEnNube(`Transfirió ${formatMoney(montoVal)} a ${ben.nombre}`, uName);
+          closeSheet(); renderAll(); showToast('Transferencia registrada');
         }
-      : {
-          label: 'Desliza para marcar transferido',
-          onConfirm: async () => {
-            window.rentUniData.reparto_entregas.push({ id: nextId(window.rentUniData.reparto_entregas), beneficiarioId: ben.id, periodo, entregado: true, montoNeto: netoParte, fechaEntrega: new Date().toISOString() });
-            await guardarEnNube(`Marcó transferido ${formatMoney(netoParte)} a ${ben.nombre}`, getCurrentUser().nombre);
-            closeSheet(); renderAll(); showToast('Transferencia registrada');
-          }
-        }
-    );
+      });
+    };
+    mount(faltante);
+    inputEl.addEventListener('input', () => {
+      const lbl = document.querySelector('#slideEntregaContainer .slide-confirm-label');
+      if (lbl) lbl.textContent = `Desliza para confirmar ${formatMoney(parseFloat(inputEl.value) || 0)}`;
+    });
   }
 }
 

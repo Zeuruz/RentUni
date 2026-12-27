@@ -1170,3 +1170,64 @@ html, body {
   min-height: 18px;
   margin-top: 8px;
 }
+
+
+/* ==================== RENTUNI v5: FECHAS, BARRA REPARTO Y PREDIAL ==================== */
+.pay-date-mini {
+  font-size: 0.67rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.ben-progress-wrap {
+  margin-top: 6px;
+}
+.ben-progress-track {
+  height: 7px;
+  background: rgba(0, 0, 0, 0.38);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ben-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan), var(--emerald));
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ben-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+.predial-pill-banner {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+  font-size: 0.74rem;
+  padding: 8px 12px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+
+/* ==================== RENTUNI v5.1: SALDO DE PREDIAL ==================== */
+.predial-saldo-box {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-top: 8px;
+  font-size: 0.76rem;
+}
+.predial-saldo-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}

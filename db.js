@@ -28,6 +28,7 @@ window.rentUniData = {
   gastos_registro: [],
   beneficiarios: [],
   reparto_entregas: [],
+  predial_abonos: [],
   usuarios: [],
   actividad: [],
   configuracion: {}
@@ -90,6 +91,8 @@ function getDefaultData() {
       }
     ],
     reparto_entregas: [],
+    predial_abonos: [],
+  predial_abonos: [],
     usuarios: [
       { id: 'u1', nombre: 'Mamá', rol: 'admin', nip: null, color: '#10b981' },
       { id: 'u2', nombre: 'Usuario 2', rol: 'member', nip: null, color: '#38bdf8' },
@@ -159,6 +162,7 @@ function suscribirDatosEnTiempoReal(onUpdate) {
           gastos_registro: Array.isArray(data.gastos_registro) ? data.gastos_registro : [],
           beneficiarios: Array.isArray(data.beneficiarios) ? data.beneficiarios : def.beneficiarios,
           reparto_entregas: Array.isArray(data.reparto_entregas) ? data.reparto_entregas : [],
+          predial_abonos: Array.isArray(data.predial_abonos) ? data.predial_abonos : [],
           usuarios: Array.isArray(data.usuarios) && data.usuarios.length === 4 ? data.usuarios : def.usuarios,
           actividad: Array.isArray(data.actividad) ? data.actividad : [],
           configuracion: data.configuracion || def.configuracion
