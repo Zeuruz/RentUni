@@ -328,6 +328,30 @@ function bindGlobalEvents() {
     }
   });
 
+  const btnForceUpdate = document.getElementById('btnForceAppUpdate');
+  if (btnForceUpdate) {
+    btnForceUpdate.addEventListener('click', async () => {
+      btnForceUpdate.disabled = true;
+      btnForceUpdate.textContent = 'Actualizando...';
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        showToast('Recargando versión más reciente...');
+      } catch (e) {
+        console.warn('Error limpiando caché:', e);
+      }
+      setTimeout(() => {
+        window.location.reload(true);
+      }, 400);
+    });
+  }
+
   document.getElementById('btnCloseSheet').addEventListener('click', closeSheet);
   const btnPredialOk = document.getElementById('btnClosePredialNotice');
   if (btnPredialOk) {

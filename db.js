@@ -92,7 +92,6 @@ function getDefaultData() {
     ],
     reparto_entregas: [],
     predial_abonos: [],
-  predial_abonos: [],
     usuarios: [
       { id: 'u1', nombre: 'Mamá', rol: 'admin', nip: null, color: '#10b981' },
       { id: 'u2', nombre: 'Usuario 2', rol: 'member', nip: null, color: '#38bdf8' },
